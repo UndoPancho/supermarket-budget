@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Supermarket Budget App</title>
+
+  <!-- Manifest for PWA -->
+  <link rel="manifest" href="manifest.json">
+
+  <!-- Theme color for address bar -->
+  <meta name="theme-color" content="#007bff">
+
+  <style>
+    body { font-family: sans-serif; margin: 10px; }
+    h2 { margin-top: 20px; }
+    input, button { font-size: 1rem; padding: 8px; margin: 5px 0; }
+    .container { display: flex; flex-wrap: wrap; gap: 20px; }
+    .box { flex: 1; min-width: 250px; border: 1px solid #ccc; padding: 10px; border-radius: 8px; }
+    ul { list-style: none; padding: 0; }
+    li { margin: 5px 0; display: flex; justify-content: space-between; align-items: center; }
+    .total { font-size: 1.2rem; font-weight: bold; margin-top: 10px; }
+    .btn { background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; padding: 5px 10px; }
+    .btn-danger { background: #dc3545; }
+    .btn-secondary { background: #6c757d; }
+  </style>
+</head>
+<body>
+
+  <h1>Supermarket Budget</h1>
+
+  <label>Daily Budget: $ <input type="number" id="budgetInput" value="100"></label>
+  <button class="btn" onclick="setBudget()">Set Budget</button>
+  <p id="remaining"></p>
+
+  <div class="container">
+    <!-- Cart -->
+    <div class="box">
+      <h2>Your Cart</h2>
+      <label>Item: <input type="text" id="cartItemName"></label><br>
+      <label>Price: <input type="number" id="cartItemPrice" step="0.01"></label><br>
+      <label>Qty: <input type="number" id="cartItemQty" value="1"></label><br>
+      <button class="btn" onclick="addToCart()">Add to Cart</button>
+      <ul id="cartList"></ul>
+      <div class="total">Total (with 13% tax): $<span id="cartTotal">0.00</span></div>
+    </div>
+
+    <!-- Planned -->
+    <div class="box">
+      <h2>Planned Items</h2>
+      <label>Item: <input type="text" id="plannedItemName"></label><br>
+      <label>Expected Price: <input type="number" id="plannedItemPrice" step="0.01"></label><br>
+      <button class="btn" onclick="addPlannedItem()">Add Planned</button>
+      <ul id="plannedList"></ul>
+    </div>
+  </div>
+
+  <div style="margin-top:20px;">
+    <button class="btn btn-secondary" onclick="showPastTrips()">View Past Trips</button>
+    <button class="btn btn-danger" onclick="newDay()">New Day</button>
+  </div>
+
+  <div id="pastTripsScreen" style="display:none; margin-top:20px;">
+    <h2>Past Trips</h2>
+    <button class="btn btn-secondary" onclick="closePastTrips()">Close</button>
+    <div id="pastTrips"></div>
+  </div>
+
+  <script>
+    let budget = parseFloat(localStorage.getItem("budget")) || 100;
+    let cart = JSON.parse(localStorage.getItem("cart")) || [];
+    let planned = JSON.parse(localStorage.getItem("planned")) || [];
+    let pastTrips = JSON.parse(localStorage.getItem("pastTrips")) || [];
+
+    function saveData() {
+      localStorage.setItem("budget", budget);
+      localStorage.setItem("cart", JSON.stringify(cart));
+      localStorage.setItem("planned", JSON.stringify(planned));
+      localStorage.setItem("pastTrips", JSON.stringify(pastTrips));
+    }
+
+    function setBudget() {
+      budget = parseFloat(document.getElementById("budgetInput").value) || 0;
+      saveData();
+      updateUI();
+    }
+
+    function addToCart(name = null, price = null, qty = null) {
+      let itemName = name || document.getElementById("cartItemName").value.trim();
+      let itemPrice = parseFloat(price || document.getElementById("cartItemPrice").value);
+      let itemQty = parseInt(qty || document.getElementById("cartItemQty").value);
+
+      if (!itemName || isNaN(itemPrice) || isNaN(itemQty) || itemQty <= 0) return;
+
+      cart.push({ name: itemName, price: itemPrice, qty: itemQty });
+      saveData();
+      updateUI();
+      document.getElementById("cartItemName").value = "";
+      document.getElementById("cartItemPrice").value = "";
+      document.getElementById("cartItemQty").value = 1;
+    }
+
+    function addPlannedItem() {
+      let itemName = document.getElementById("plannedItemName").value.trim();
+      let itemPrice = parseFloat(document.getElementById("plannedItemPrice").value);
+
+      if (!itemName || isNaN(itemPrice)) return;
+
+      planned.push({ name: itemName, expected: itemPrice });
+      saveData();
+      updateUI();
+      document.getElementById("plannedItemName").value = "";
+      document.getElementById("plannedItemPrice").value = "";
+    }
+
+    function movePlannedToCart(index) {
+      let item = planned[index];
+      let actualPrice = prompt(`Enter actual price for ${item.name}:`, item.expected);
+      if (actualPrice !== null) {
+        addToCart(item.name, parseFloat(actualPrice), 1);
+        planned.splice(index, 1);
+        saveData();
+        updateUI();
+      }
+    }
+
+    function newDay() {
+      if (!confirm("Are you sure you want to start a New Day? This will save and clear the current trip.")) return;
+
+      let trip = {
+        date: new Date().toLocaleString(),
+        cart: [...cart],
+        planned: [...planned],
+        total: calculateTotal(cart)
+      };
+      pastTrips.push(trip);
+
+      cart = [];
+      planned = [];
+      saveData();
+      updateUI();
+    }
+
+    function calculateTotal(list) {
+      let subtotal = list.reduce((sum, item) => sum + item.price * item.qty, 0);
+      return subtotal * 1.13; // with tax
+    }
+
+    function updateUI() {
+      // Cart
+      let cartList = document.getElementById("cartList");
+      cartList.innerHTML = "";
+      cart.forEach((item, i) => {
+        let li = document.createElement("li");
+        li.textContent = `${item.name} - $${item.price.toFixed(2)} x${item.qty}`;
+        cartList.appendChild(li);
+      });
+      document.getElementById("cartTotal").textContent = calculateTotal(cart).toFixed(2);
+
+      // Planned
+      let plannedList = document.getElementById("plannedList");
+      plannedList.innerHTML = "";
+      planned.forEach((item, i) => {
+        let li = document.createElement("li");
+        li.textContent = `${item.name} (est: $${item.expected.toFixed(2)})`;
+        let btn = document.createElement("button");
+        btn.textContent = "Add to Cart";
+        btn.className = "btn btn-secondary";
+        btn.onclick = () => movePlannedToCart(i);
+        li.appendChild(btn);
+        plannedList.appendChild(li);
+      });
+
+      // Remaining
+      let spent = calculateTotal(cart);
+      let remaining = budget - spent;
+      document.getElementById("remaining").textContent =
+        `Remaining: $${remaining.toFixed(2)} (Spent: $${spent.toFixed(2)})`;
+
+      document.getElementById("budgetInput").value = budget;
+    }
+
+    function showPastTrips() {
+      document.getElementById("pastTripsScreen").style.display = "block";
+      let container = document.getElementById("pastTrips");
+      container.innerHTML = "";
+      pastTrips.forEach(trip => {
+        let div = document.createElement("div");
+        div.style.border = "1px solid #ccc";
+        div.style.margin = "10px 0";
+        div.style.padding = "10px";
+        div.innerHTML = `
+          <strong>${trip.date}</strong><br>
+          Total: $${trip.total.toFixed(2)}<br>
+          <u>Cart:</u> ${trip.cart.map(c => `${c.name} ($${c.price} x${c.qty})`).join(", ")}<br>
+          <u>Planned:</u> ${trip.planned.map(p => `${p.name} (est $${p.expected})`).join(", ")}
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function closePastTrips() {
+      document.getElementById("pastTripsScreen").style.display = "none";
+    }
+
+    updateUI();
+
+    // Register service worker
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("service-worker.js")
+        .then(() => console.log("Service Worker registered"))
+        .catch(err => console.error("Service Worker failed", err));
+    }
+  </script>
+</body>
+</html>
